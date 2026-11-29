@@ -10,21 +10,18 @@ updates:
         patterns:
           - "*"  # Group all Actions updates into a single larger pull request
     schedule:
-      interval: weekly
-      day: "thursday"
-      time: "08:00"
-      timezone: "America/New_York"
+      interval: cron
+      cronjob: "23 17 * * *"
+      timezone: Etc/UTC
   - package-ecosystem: cargo
     directory: /
     schedule:
-      interval: weekly
-      day: "thursday"
-      time: "08:00"
-      timezone: "America/New_York"
+      interval: cron
+      cronjob: "23 17 * * *"
+      timezone: Etc/UTC
   - package-ecosystem: docker
     directory: docker
     schedule:
-      interval: weekly
-      day: "thursday"
-      time: "08:00"
-      timezone: "America/New_York"
+      interval: cron
+      cronjob: "23 17 * * *"
+      timezone: Etc/UTC

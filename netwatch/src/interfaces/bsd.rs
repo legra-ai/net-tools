@@ -249,10 +249,7 @@ fn parse_routing_table(rib: &[u8]) -> Option<Vec<RouteMessage>> {
 const fn is_valid_rib_type(typ: RIBType) -> bool {
     const NET_RT_STAT: RIBType = 4;
     const NET_RT_TRASH: RIBType = 5;
-    if typ == NET_RT_STAT || typ == NET_RT_TRASH {
-        return false;
-    }
-    true
+    !(typ == NET_RT_STAT || typ == NET_RT_TRASH)
 }
 
 #[cfg(any(target_os = "freebsd", target_os = "netbsd"))]

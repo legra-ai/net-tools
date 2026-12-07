@@ -13,6 +13,8 @@ concurrency:
 
 env:
   RUST_BACKTRACE: 1
+  # Compile locally when the GHA cache backend is unavailable (e.g. egress limits).
+  SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
 
 jobs:
   patchbay_tests:

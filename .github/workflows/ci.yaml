@@ -14,6 +14,8 @@ concurrency:
 
 env:
   RUST_BACKTRACE: 1
+  # Compile locally when the GHA cache backend is unavailable (e.g. egress limits).
+  SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
   RUSTFLAGS: -Dwarnings
   RUSTDOCFLAGS: -Dwarnings
   MSRV: "1.91"
@@ -148,6 +150,9 @@ jobs:
     - name: test
       run: cross test --all --target ${{ matrix.target }} -- --test-threads=12
       env:
+        # Hosted runners' Docker seccomp profile returns ENOSYS for some i686
+        # syscalls (socketpair, netlink), breaking tokio signal and netdev tests.
+        CROSS_CONTAINER_OPTS: "--security-opt seccomp=unconfined"
         RUST_LOG: ${{ runner.debug && 'TRACE' || 'DEBUG' }}
 
   esp32_check:

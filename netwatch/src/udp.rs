@@ -519,14 +519,10 @@ const WSAENETRESET: i32 = 10052;
 /// ECONNRESET is undefined in QUIC and can be injected by an attacker, so
 /// it must never tear down the receive path.
 fn is_transient_read_error(error: &io::Error) -> bool {
-    if error.kind() == io::ErrorKind::ConnectionReset {
-        return true;
-    }
+    let connection_reset = error.kind() == io::ErrorKind::ConnectionReset;
     #[cfg(windows)]
-    if error.raw_os_error() == Some(WSAENETRESET) {
-        return true;
-    }
-    false
+    let connection_reset = connection_reset || error.raw_os_error() == Some(WSAENETRESET);
+    connection_reset
 }
 
 /// Receive future

@@ -14,10 +14,11 @@ concurrency:
 
 env:
   RUST_BACKTRACE: 1
+  # Compile locally when the GHA cache backend is unavailable (e.g. egress limits).
+  SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
   RUSTFLAGS: -Dwarnings
   RUSTDOCFLAGS: -Dwarnings
   MSRV: "1.91"
-  SCCACHE_CACHE_SIZE: "10G"
   IROH_FORCE_STAGING_RELAYS: "1"
 
 jobs:
@@ -30,7 +31,7 @@ jobs:
     name: Cross Build Only
     if: "github.event_name != 'pull_request' || ! contains(github.event.pull_request.labels.*.name, 'flaky-test')"
     timeout-minutes: 30
-    runs-on: [self-hosted, linux, X64]
+    runs-on: ubuntu-latest
     env:
       RUSTFLAGS: "-Dwarnings --cfg skip_patchbay"
     strategy:
@@ -76,7 +77,7 @@ jobs:
     if: "github.event_name != 'pull_request' || ! contains(github.event.pull_request.labels.*.name, 'flaky-test')"
     timeout-minutes: 30
     # runs-on: ubuntu-latest
-    runs-on: [self-hosted, linux, X64]
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
@@ -121,7 +122,7 @@ jobs:
     name: Cross Test
     if: "github.event_name != 'pull_request' || ! contains(github.event.pull_request.labels.*.name, 'flaky-test')"
     timeout-minutes: 30
-    runs-on: [self-hosted, linux, X64]
+    runs-on: ubuntu-latest
     env:
       RUSTFLAGS: "-Dwarnings --cfg skip_patchbay"
     strategy:
@@ -149,6 +150,9 @@ jobs:
     - name: test
       run: cross test --all --target ${{ matrix.target }} -- --test-threads=12
       env:
+        # Hosted runners' Docker seccomp profile returns ENOSYS for some i686
+        # syscalls (socketpair, netlink), breaking tokio signal and netdev tests.
+        CROSS_CONTAINER_OPTS: "--security-opt seccomp=unconfined"
         RUST_LOG: ${{ runner.debug && 'TRACE' || 'DEBUG' }}
 
   esp32_check:
@@ -161,12 +165,15 @@ jobs:
       SCCACHE_GHA_ENABLED: "on"
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@nightly
+      # Pinned: newer nightlies fail to build std for riscv32imc-esp-espidf
+      # (no st_atime/st_mtime/st_ctime on libc::stat in std's vendored libc).
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: nightly-2026-10-01
           components: rust-src
       - uses: mozilla-actions/sccache-action@v0.0.10
       - name: Check workspace for ESP32-C3
-        run: cargo check -Z build-std=std,panic_abort --target riscv32imc-esp-espidf --workspace --no-default-features
+        run: cargo +nightly-2026-10-01 check -Z build-std=std,panic_abort --target riscv32imc-esp-espidf --workspace --no-default-features
 
   wasm_test:
     name: Build & test wasm32 for browsers
@@ -365,3 +372,29 @@ jobs:
     - uses: actions/checkout@v7
     - run: pip install --user codespell[toml]
     - run: codespell --ignore-words-list=ans,atmost,crate,inout,ratatui,ser,stayin,swarmin,worl --skip=CHANGELOG.md
+
+  dependency-validation:
+    name: Dependency validation
+    if: always() && github.event_name == 'pull_request'
+    needs: ["tests", "cross_build", "android_build", "cross_test", "esp32_check", "wasm_test", "check_semver", "check_fmt", "check_docs", "clippy_check", "external_types", "msrv", "cargo_deny", "codespell"]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: python3 scripts/test_dependabot_policy.py
+      - name: Require every applicable CI job
+        env:
+          CI_RESULTS: ${{ toJSON(needs) }}
+        run: |
+          node <<'NODE'
+          const jobs = Object.entries(JSON.parse(process.env.CI_RESULTS));
+          if (!jobs.some(([, job]) => job.result === 'success')) {
+            throw new Error('No CI validation job succeeded');
+          }
+          for (const [name, job] of jobs) {
+            if (!['success', 'skipped'].includes(job.result)) {
+              throw new Error(`CI job ${name} did not pass: ${job.result}`);
+            }
+          }
+          NODE

@@ -20,9 +20,10 @@ on:
 
 env:
   RUST_BACKTRACE: 1
+  # Compile locally when the GHA cache backend is unavailable (e.g. egress limits).
+  SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
   RUSTFLAGS: -Dwarnings
   RUSTDOCFLAGS: -Dwarnings
-  SCCACHE_CACHE_SIZE: "10G"
   CRATES_LIST: "netwatch,portmapper"
   IROH_FORCE_STAGING_RELAYS: "1"
 
@@ -42,16 +43,15 @@ jobs:
             os: ubuntu-latest
             release-os: linux
             release-arch: amd64
-            runner: [self-hosted, linux, X64]
+            runner: ubuntu-latest
           - name: macOS-arm-latest
             os: macOS-latest
             release-os: darwin
             release-arch: aarch64
-            runner: [self-hosted, macOS, ARM64]
+            runner: macos-latest
     env:
-      # Using self-hosted runners so use local cache for sccache and
-      # not SCCACHE_GHA_ENABLED.
       RUSTC_WRAPPER: "sccache"
+      SCCACHE_GHA_ENABLED: "on"
     steps:
     - name: Checkout
       uses: actions/checkout@v7
@@ -157,11 +157,10 @@ jobs:
         include:
           - name: windows-latest
             os: windows
-            runner: [self-hosted, windows, x64]
+            runner: windows-latest
     env:
-      # Using self-hosted runners so use local cache for sccache and
-      # not SCCACHE_GHA_ENABLED.
       RUSTC_WRAPPER: "sccache"
+      SCCACHE_GHA_ENABLED: "on"
     steps:
     - name: Checkout
       uses: actions/checkout@v7
@@ -244,12 +243,12 @@ jobs:
             os: ubuntu-latest
             release-os: linux
             release-arch: amd64
-            runner: [self-hosted, linux, X64]
+            runner: ubuntu-latest
           - name: macOS-arm-latest
             os: macOS-latest
             release-os: darwin
             release-arch: aarch64
-            runner: [self-hosted, macOS, ARM64]
+            runner: macos-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@nightly
